@@ -16,9 +16,16 @@ class ChatRepository {
       // Realizar petición POST
       final response = await apiClient.sendMessage(message, historyJson);
 
-      // Extraer la respuesta
-      if (response.data != null && response.data['answer'] != null) {
-        return response.data['answer'] as String;
+      // Extraer la respuesta del formato de tu API
+      if (response.data != null) {
+        // Tu API devuelve: {question, answer, sources, timestamp}
+        if (response.data['answer'] != null) {
+          return response.data['answer'] as String;
+        } else {
+          throw Exception(
+            'La respuesta del servidor no contiene el campo "answer"',
+          );
+        }
       } else {
         throw Exception('Respuesta vacía del servidor');
       }
@@ -29,7 +36,7 @@ class ChatRepository {
         throw Exception('Tiempo de espera agotado. Verifica tu conexión.');
       } else if (e.type == DioExceptionType.connectionError) {
         throw Exception(
-          'No se puede conectar al servidor. Verifica que el backend esté ejecutándose en ${ApiClient.baseUrl}',
+          'No se puede conectar al servidor. Verifica que el backend esté ejecutándose en ${ApiClient}',
         );
       } else if (e.response?.statusCode == 500) {
         throw Exception('Error en el servidor. Intenta nuevamente.');

@@ -1,46 +1,92 @@
 import 'package:dio/dio.dart';
+import 'app_config.dart';
 
 class ApiClient {
   late final Dio dio;
-
-  // Configura la URL base según el dispositivo:
-  // - Emulador Android: http://10.0.2.2:8000
-  // - Dispositivo físico: http://IP_DE_TU_PC:8000
-  // - Web/Desktop: http://localhost:8000
-  static const String baseUrl = 'http://localhost:8000';
+  final AppConfig _config = AppConfig();
 
   ApiClient() {
+    // Obtener configuración desde .env
+    final baseUrl = _config.apiBaseUrl;
+    final connectTimeout = _config.apiConnectTimeout;
+    final receiveTimeout = _config.apiReceiveTimeout;
+    final enableLogs = _config.apiEnableLogs;
+
     dio = Dio(
       BaseOptions(
         baseUrl: baseUrl,
-        connectTimeout: const Duration(seconds: 30),
-        receiveTimeout: const Duration(seconds: 30),
+        connectTimeout: Duration(seconds: connectTimeout),
+        receiveTimeout: Duration(seconds: receiveTimeout),
         headers: {'Content-Type': 'application/json'},
       ),
     );
 
-    // Interceptor para logs (opcional)
-    dio.interceptors.add(LogInterceptor(requestBody: true, responseBody: true));
+    // Agregar interceptor de logs solo si está habilitado
+    if (enableLogs) {
+      dio.interceptors.add(
+        LogInterceptor(
+          requestBody: true,
+          responseBody: true,
+          requestHeader: true,
+          responseHeader: false,
+          error: true,
+        ),
+      );
+    }
+
+    // Interceptor personalizado para mejor debugging
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          print('🚀 [REQUEST] ${options.method} ${options.uri}');
+          return handler.next(options);
+        },
+        onResponse: (response, handler) {
+          print(
+            '✅ [RESPONSE] ${response.statusCode} ${response.requestOptions.uri}',
+          );
+          return handler.next(response);
+        },
+        onError: (error, handler) {
+          print('❌ [ERROR] ${error.type} ${error.requestOptions.uri}');
+          print('   Message: ${error.message}');
+          return handler.next(error);
+        },
+      ),
+    );
   }
 
-  // Método para verificar el estado del servidor
+  /// Obtener la URL base actual
+  String get baseUrl => _config.apiBaseUrl;
+
+  /// Método para verificar el estado del servidor
   Future<bool> health() async {
     try {
       final response = await dio.get('/health');
       return response.statusCode == 200;
     } catch (e) {
+      print('Error en health check: $e');
       return false;
     }
   }
 
-  // Método para enviar mensaje al chatbot
+  /// Método para enviar mensaje al chatbot
   Future<Response> sendMessage(
     String message,
     List<Map<String, String>> history,
   ) async {
-    return await dio.post(
-      '/ask',
-      data: {'question': message, 'history': history},
-    );
+    try {
+      print('📝 Enviando pregunta: $message');
+
+      final response = await dio.post(
+        '/ask',
+        data: {'question': message, 'include_sources': true},
+      );
+
+      return response;
+    } catch (e) {
+      print('❌ Error al enviar mensaje: $e');
+      rethrow;
+    }
   }
 }
